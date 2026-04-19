@@ -48,11 +48,11 @@ body {
 }
 
 .time-input {
-  width: 160px;          /* ←これがポイント（短くする） */
+  width: 160px;
   padding: 10px;
   border-radius: 10px;
   border: 1px solid #ddd;
-  margin: 10px auto;     /* ←中央寄せ */
+  margin: 10px auto;
   display: block;
   font: inherit;
   text-align: center;
@@ -82,8 +82,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;  /* ←ここ変更 */
-  padding-top: 20px;            /* ←少し余白あると良い */
+  justify-content: flex-start;
+  padding-top: 20px;
 }
 
 .character-wrapper {
@@ -98,14 +98,6 @@ body {
   height: auto;
 }
 
-.finish-video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
 .media-visible {
   opacity: 1;
   pointer-events: auto;
@@ -114,6 +106,8 @@ body {
 .media-hidden {
   opacity: 0;
   pointer-events: none;
+  position: absolute;
+  inset: 0;
 }
 
 .stop-wrapper {
@@ -123,7 +117,6 @@ body {
   max-width: 400px;
   max-height: 400px;
   margin-bottom: 20px;
-  overflow: hidden;
 }
 
 .stop-media {
@@ -155,14 +148,19 @@ body {
   -webkit-touch-callout: none;
 }
 
-.media-visible {
-  opacity: 1;
-  pointer-events: auto;
+.stop-btn:disabled {
+  pointer-events: none;
 }
 
-.media-hidden {
-  opacity: 0;
-  pointer-events: none;
+.stop-text {
+  width: 70vw;
+  max-width: 400px;
+  text-align: center;
+  margin: 12px auto 8px;
+  font-size: clamp(18px, 4vw, 24px);
+  font-weight: bold;
+  color: #ff0000;
+  text-shadow: 0 1px 3px rgba(255,255,255,0.7);
 }
 
 .sr-only {
@@ -188,9 +186,28 @@ body {
   font-size: clamp(24px, 6vw, 42px);
   font-weight: 900;
   margin: 10px 0 20px;
-  color: #000; /* ←黒にする */
+  color: #000;
 }
 
 .count-number {
-  color: #ff2d55; /* ←数字だけ赤 */
+  color: #ff2d55;
+}
+
+.alarm-text {
+  color: red;
+  font-size: 18px;
+  font-weight: bold;
+  text-align: center;
+  margin: 12px 0;
+}
+
+.between-message {
+  color: #ff0000;
+  text-align: center;
+
+  font-size: clamp(20px, 5vw, 30px); /* デカく＆スマホ対応 */
+  font-weight: bold;
+
+  margin: 16px 0;
+  letter-spacing: 0.05em;
 }

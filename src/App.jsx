@@ -17,21 +17,24 @@ export default function App() {
   const [isRinging, setIsRinging] = useState(false);
   const [currentTime, setCurrentTime] = useState("");
   const [message, setMessage] = useState("未セット");
-  const [stopCount, setStopCount] = useState(0);
+  const [nanoCount, setNanoCount] = useState(0);
 
   const [showHoldVideo, setShowHoldVideo] = useState(false);
-  const [showFinishVideo, setShowFinishVideo] = useState(false);
+  const [showFinishImage, setShowFinishImage] = useState(false);
   const [stopScheduled, setStopScheduled] = useState(false);
   const [showStopUi, setShowStopUi] = useState(false);
+  const [isLastPhase, setIsLastPhase] = useState(false);
 
-  const audioRef = useRef(null);
   const holdVideoRef = useRef(null);
-  const finishVideoRef = useRef(null);
+  const alarmVideoRef = useRef(null);
+  const lastVideoRef = useRef(null);
 
   const holdIntervalRef = useRef(null);
   const holdStartTimeRef = useRef(null);
   const stopDelayTimeoutRef = useRef(null);
   const activePointerIdRef = useRef(null);
+
+  const hasTriggeredForThisSetRef = useRef(false);
 
   useEffect(() => {
     const update = () => {
@@ -55,7 +58,8 @@ export default function App() {
       const h = String(now.getHours()).padStart(2, "0");
       const m = String(now.getMinutes()).padStart(2, "0");
 
-      if (`${h}:${m}` === alarmTime) {
+      if (`${h}:${m}` === alarmTime && !hasTriggeredForThisSetRef.current) {
+        hasTriggeredForThisSetRef.current = true;
         ringAlarm();
       }
     }, 1000);
@@ -68,7 +72,7 @@ export default function App() {
       try {
         const snap = await getDoc(doc(db, "stats", "alarm"));
         if (snap.exists()) {
-          setStopCount(snap.data().count ?? 0);
+          setNanoCount(snap.data().nanoCount ?? 0);
         }
       } catch (error) {
         console.log("count fetch failed:", error);
@@ -98,10 +102,16 @@ export default function App() {
     holdVideoRef.current.currentTime = 0;
   };
 
-  const resetFinishVideo = () => {
-    if (!finishVideoRef.current) return;
-    finishVideoRef.current.pause();
-    finishVideoRef.current.currentTime = 0;
+  const resetAlarmVideo = () => {
+    if (!alarmVideoRef.current) return;
+    alarmVideoRef.current.pause();
+    alarmVideoRef.current.currentTime = 0;
+  };
+
+  const resetLastVideo = () => {
+    if (!lastVideoRef.current) return;
+    lastVideoRef.current.pause();
+    lastVideoRef.current.currentTime = 0;
   };
 
   const playHoldVideo = async () => {
@@ -114,37 +124,62 @@ export default function App() {
     } catch {}
   };
 
-  const playFinishVideo = async () => {
-    const v = finishVideoRef.current;
+  const unlockLastVideo = async () => {
+    const v = lastVideoRef.current;
+    if (!v) return;
+
+    try {
+      await v.play();
+      v.pause();
+      v.currentTime = 0;
+    } catch (error) {
+      console.log("last video unlock failed:", error);
+    }
+  };
+
+  const playAlarmVideo = async () => {
+    const v = alarmVideoRef.current;
     if (!v) return;
     v.currentTime = 0;
 
     try {
       await v.play();
-    } catch {}
-  };
-
-  const unlockAlarmAudio = async () => {
-    if (!audioRef.current) return;
-
-    try {
-      await audioRef.current.play();
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
     } catch (error) {
-      console.log("audio unlock failed:", error);
+      console.log("alarm video play failed:", error);
     }
   };
 
-  const fetchLatestCount = async () => {
+  const unlockAlarmVideo = async () => {
+    const v = alarmVideoRef.current;
+    if (!v) return;
+
     try {
-      const ref = doc(db, "stats", "alarm");
-      const snap = await getDoc(ref);
-      if (snap.exists()) {
-        setStopCount(snap.data().count ?? 0);
-      }
+      await v.play();
+      v.pause();
+      v.currentTime = 0;
     } catch (error) {
-      console.log("latest count fetch failed:", error);
+      console.log("alarm video unlock failed:", error);
+    }
+  };
+
+  const handleAlarmEnded = async () => {
+    const alarm = alarmVideoRef.current;
+    if (alarm) {
+      alarm.pause();
+      alarm.currentTime = 0;
+    }
+
+    setIsLastPhase(true);
+
+    const last = lastVideoRef.current;
+    if (!last) return;
+
+    last.currentTime = 0;
+
+    try {
+      await last.play();
+    } catch (error) {
+      console.log("last video play failed:", error);
     }
   };
 
@@ -155,21 +190,19 @@ export default function App() {
     setIsArmed(true);
     setIsRinging(false);
     setShowHoldVideo(false);
-    setShowFinishVideo(false);
+    setShowFinishImage(false);
     setStopScheduled(false);
     setShowStopUi(false);
 
     activePointerIdRef.current = null;
-
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
+    hasTriggeredForThisSetRef.current = false;
 
     resetHoldVideo();
-    resetFinishVideo();
+    resetAlarmVideo();
+    resetLastVideo();
 
-    await unlockAlarmAudio();
+    await unlockAlarmVideo();
+    await unlockLastVideo();
 
     setMessage(`${alarmTime} にセット`);
   };
@@ -182,53 +215,43 @@ export default function App() {
 
     setIsRinging(true);
     setIsArmed(false);
-    setShowFinishVideo(false);
+    setShowFinishImage(false);
     setShowHoldVideo(false);
     setStopScheduled(false);
     setShowStopUi(true);
 
+    setIsLastPhase(false); // ←★これ追加
+    resetLastVideo();
+
     setMessage("鳴っています");
 
-    if (audioRef.current) {
-      audioRef.current.loop = true;
-      audioRef.current.currentTime = 0;
-
-      try {
-        await audioRef.current.play();
-      } catch (error) {
-        console.log("alarm play failed:", error);
-      }
-    }
+    await playAlarmVideo();
   };
 
   const completeStop = async () => {
     setIsRinging(false);
-    setShowFinishVideo(true);
+    setShowFinishImage(true);
     setShowStopUi(true);
 
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
+    resetAlarmVideo();
+    resetLastVideo(); // ←これ追加
 
     try {
       const ref = doc(db, "stats", "alarm");
 
       await updateDoc(ref, {
-        count: increment(1),
+        nanoCount: increment(1),
       });
 
       const snap = await getDoc(ref);
       if (snap.exists()) {
-        setStopCount(snap.data().count ?? 0);
+        setNanoCount(snap.data().nanoCount ?? 0); // ←ここも修正
       }
     } catch (error) {
       console.log("count update failed:", error);
     }
 
     setMessage("停止しました");
-
-    await playFinishVideo();
   };
 
   const scheduleStop = () => {
@@ -295,7 +318,7 @@ export default function App() {
           <p className="current-time">{currentTime}</p>
 
           <p className="execution-count">
-            みんなの処刑回数：<span className="count-number">{stopCount}</span>回
+            {/* みんなの処刑回数：<span className="count-number">{nanoCount}</span>回 */}
           </p>
 
           <input
@@ -314,29 +337,64 @@ export default function App() {
             セット
           </button>
 
-          <p>{message}</p>
+          <p>
+            {showFinishImage
+              ? "停止しました"
+              : isRinging
+              ? "鳴っています"
+              : message}
+          </p>
         </div>
 
         <div className="bottom-area">
           <div className="character-wrapper">
             <img
-              src={isRinging ? "/character.png" : "/character_idle.png"}
+              src="/character_idle.png"
               className={`top-visual ${
-                showFinishVideo ? "media-hidden" : "media-visible"
+                !isRinging && !showFinishImage ? "media-visible" : "media-hidden"
               }`}
-              alt="character"
+              alt="character idle"
             />
 
             <video
-              ref={finishVideoRef}
+              ref={alarmVideoRef}
               className={`top-visual finish-video ${
-                showFinishVideo ? "media-visible" : "media-hidden"
+                isRinging && !isLastPhase ? "media-visible" : "media-hidden"
               }`}
-              src="/finish.mp4"
+              src="/nanoka_alarm.mp4"
               playsInline
               preload="auto"
+              onEnded={handleAlarmEnded}
+            />
+
+            {/* ★追加：ラスト動画 */}
+            <video
+              ref={lastVideoRef}
+              className={`top-visual finish-video ${
+                isRinging && isLastPhase ? "media-visible" : "media-hidden"
+              }`}
+              src="/nanoka_last.mp4"
+              playsInline
+              preload="auto"
+              loop
+            />
+
+            <img
+              src="/nanoka_finish.png"
+              className={`top-visual ${
+                !isRinging && showFinishImage ? "media-visible" : "media-hidden"
+              }`}
+              alt="finish"
             />
           </div>
+          
+          {showStopUi && (
+            <p className="between-message">
+              {isRinging
+                ? "早くボタンを押しましょう。姉に庇わせるのは可哀想です。"
+                : "…なんて酷いことを。"}
+            </p>
+          )}
 
           {showStopUi && (
             <div className="stop-wrapper">
@@ -369,8 +427,6 @@ export default function App() {
             </div>
           )}
         </div>
-
-        <audio ref={audioRef} src="/alarm.wav" preload="auto" />
       </div>
     </div>
   );
